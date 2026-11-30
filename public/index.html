@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Facebook 评论收集 · UgPhone</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳转到内容</a>
+  <aside class="rail">
+    <a class="brand" href="/" aria-label="UgPhone 评论运营工作台"><span class="brand-mark" aria-hidden="true">U</span><span><strong>UgPhone</strong><small>评论运营工作台</small></span></a>
+    <nav aria-label="主导航">
+      <a class="nav-link selected" href="/" aria-current="page"><span class="icon i-comment" aria-hidden="true"></span>评论收集</a>
+      <a class="nav-link" href="/guide.html"><span class="icon i-book" aria-hidden="true"></span>API Token 教程</a>
+    </nav>
+  </aside>
+  <header class="topbar"><span class="breadcrumb">运营工具 <span aria-hidden="true">/</span> <b>评论收集</b></span><button id="account-button" class="button account" type="button"><span class="connection-dot" aria-hidden="true"></span><span id="account-label">连接 Apify</span></button></header>
+  <main id="main" class="workspace">
+    <section class="intro">
+      <div class="platform"><span aria-hidden="true">f</span> Facebook</div>
+      <h1>Facebook 评论收集</h1>
+      <p>抓取活动帖评论、核验截图凭证，生成可复制的 UgPhone UID 名单。</p>
+    </section>
+    <section class="card capture" aria-labelledby="capture-title">
+      <div class="card-title"><span class="tile tile-blue" aria-hidden="true"><span class="icon i-link"></span></span><div><h2 id="capture-title">抓取评论</h2><p>使用已连接的 Apify 账号额度。</p></div></div>
+      <form id="capture-form">
+        <div class="capture-fields">
+          <label class="url-field" for="post-url">Facebook 活动帖链接<input id="post-url" type="url" required placeholder="https://www.facebook.com/…" autocomplete="off"></label>
+          <button id="start" type="submit" class="button primary"><span class="icon i-arrow" aria-hidden="true"></span>开始抓取</button>
+        </div>
+        <div class="capture-meta">
+          <label for="limit">最多抓取<input id="limit" type="number" min="1" step="1" value="1000" inputmode="numeric" title="留空时按 Apify 可取得的数量抓取">条评论及回复</label>
+          <button id="demo" type="button" class="text-button">查看示例 <span aria-hidden="true">↗</span></button>
+        </div>
+      </form>
+      <div id="run-feedback" class="feedback" role="status" hidden></div>
+      <div class="pending-actions"><button id="resume" class="button" type="button" hidden>继续读取结果</button><button id="discard" class="text-button" type="button" hidden>放弃读取</button></div>
+    </section>
+    <section class="card review" aria-labelledby="review-title">
+      <div class="review-head">
+        <div class="card-title"><span class="tile tile-mint" aria-hidden="true"><span class="icon i-checklist"></span></span><div><h2 id="review-title">评论审核 <span id="demo-badge" class="badge" hidden>示例数据</span></h2><p id="review-description">检查评论和截图，再复制当前队列的 UID。</p></div></div>
+        <button id="copy" type="button" class="button primary" disabled><span class="icon i-copy" aria-hidden="true"></span><span id="copy-label">确认审核完成并复制</span></button>
+      </div>
+      <div class="review-tabs" aria-label="审核队列">
+        <button id="current-tab" type="button" class="tab active" aria-pressed="true">当前队列 <span id="current-count">0</span></button>
+        <button id="rejected-tab" type="button" class="tab" aria-pressed="false">不符合要求 <span id="rejected-count">0</span></button>
+        <span id="copy-count" class="copy-count" aria-live="polite">0 个 UID 可复制</span>
+      </div>
+      <div id="review-feedback" class="feedback inline-feedback" role="status" hidden></div>
+      <div class="table-head" aria-hidden="true"><span>UgPhone UID</span><span>评论内容与截图</span><span>审核</span></div>
+      <div id="rows"></div>
+      <div id="pagination" class="pagination" hidden>
+        <button id="previous" type="button" class="button">上一页</button><span id="page-number"></span><button id="next" type="button" class="button">下一页</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="account-dialog" aria-labelledby="account-title">
+    <div class="modal-head"><h2 id="account-title">连接 Apify</h2><button type="button" class="button icon-button" data-close aria-label="关闭">×</button></div>
+    <p id="account-description">填入自己的 Apify API Token，抓取消耗该账号的额度。</p>
+    <form id="account-form">
+      <label for="token">Apify API Token</label>
+      <div class="token-field"><input id="token" name="token" type="password" spellcheck="false" autocomplete="off" placeholder="apify_api_…" required><button id="toggle-token" type="button" class="button">显示</button></div>
+      <p id="token-hint" class="hint">Token 保存在当前标签页，刷新后可以继续使用。</p>
+      <div id="account-feedback" class="feedback" role="status" hidden></div>
+      <div class="modal-actions"><a href="/guide.html">如何获取 API Token？</a><button id="disconnect" type="button" class="button" hidden>断开连接</button><button id="connect" type="submit" class="button primary">验证并连接</button></div>
+    </form>
+  </dialog>
+  <dialog id="image-dialog" class="image-dialog" aria-labelledby="image-title">
+    <div class="modal-head"><h2 id="image-title">截图凭证</h2><button type="button" class="button icon-button" data-close aria-label="关闭">×</button></div>
+    <img id="large-image" alt="用户提交的截图凭证" referrerpolicy="no-referrer">
+  </dialog>
+  <dialog id="copy-dialog" aria-labelledby="copy-title">
+    <div class="modal-head"><h2 id="copy-title">手动复制 UID</h2><button type="button" class="button icon-button" data-close aria-label="关闭">×</button></div>
+    <p>浏览器阻止了自动复制。名单已选中，按 Ctrl+C 或使用浏览器的复制功能。</p>
+    <textarea id="copy-text" readonly aria-label="待手动复制的 UID 名单" rows="7"></textarea>
+    <div class="modal-actions"><button id="retry-copy" type="button" class="button">重试自动复制</button><button id="confirm-manual" type="button" class="button primary">我已手动复制</button></div>
+  </dialog>
+</body>
+</html>
