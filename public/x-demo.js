@@ -16,7 +16,7 @@ export const xDemoRows = [
   },
   {
     id: '1900000000000000002',
-    text: 'Here is the screenshot!',
+    text: 'Here is the screenshot! Server: Hong Kong',
     conversationId: xDemoPostId,
     inReplyToId: '1900000000000000001',
     author: { id: 'participant-one', userName: 'sample_user' },
@@ -24,7 +24,7 @@ export const xDemoRows = [
   },
   {
     id: '1900000000000000003',
-    text: 'Ready to participate, UID 00734920',
+    text: 'Ready to participate, UID 00734920. Server: Singapore',
     conversationId: xDemoPostId,
     inReplyToId: xDemoPostId,
     author: { id: 'participant-two', userName: 'sample_two' },

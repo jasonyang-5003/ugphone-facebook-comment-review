@@ -3,7 +3,7 @@ import { facebookUrl, xPost, groupComments, copyableUids, extractUids, migrateRe
 import { demoRows, demoProof } from './demo.js';
 import { xDemoPostId, xDemoRows } from './x-demo.js';
 import { discordUrl } from './discord.js';
-import { prepareDiscordReview, duplicateDiscordRows, regions } from './discord-review.js';
+import { prepareDiscordReview, duplicateDiscordRows, detectRegions, regions } from './discord-review.js';
 
 const byId = id => document.getElementById(id);
 const authKey = 'ugphone-apify-v1';
@@ -271,36 +271,34 @@ function putUid(group, discordMode, duplicate) {
     field.focus();
     field.select();
   }));
-  if (discordMode) {
-    const select = make('select');
-    select.setAttribute('aria-label', '兑换码服务器');
-    for (const [code, name] of [['', '待确认服务器'], ...Object.entries(regions)]) {
-      const option = make('option', '', code ? name + '（' + code + '）' : name);
-      option.value = code;
-      select.append(option);
-    }
-    select.value = group.region;
-    select.addEventListener('change', () => { group.region = select.value; changed(); renderReview(); });
-    cell.append(select);
-    if (duplicate || (!group.rejected && (!group.region || !group.uids.length))) {
-      cell.append(make('span', 'discord-status unavailable', duplicate ? '较早的重复提交' : '待确认'));
-    }
+  const select = make('select');
+  select.setAttribute('aria-label', '兑换码服务器');
+  for (const [code, name] of [['', '待确认服务器'], ...Object.entries(regions)]) {
+    const option = make('option', '', code ? name + '（' + code + '）' : name);
+    option.value = code;
+    select.append(option);
+  }
+  select.value = group.region;
+  select.addEventListener('change', () => { group.region = select.value; changed(); renderReview(); });
+  cell.append(select);
+  if (duplicate || (discordMode && !group.rejected && (!group.region || !group.uids.length))) {
+    cell.append(make('span', 'discord-status unavailable', duplicate ? '较早的重复提交' : '待确认'));
   }
   return cell;
 }
 
-function reviewUids() {
-  if (draft.platform !== 'discord') return copyableUids(draft.groups);
-  const duplicates = duplicateDiscordRows(draft.groups);
-  const selected = draft.groups.filter(group => {
-    if (duplicates.has(group.id)) return false;
-    if (regionFilter === 'pending') return !group.region;
-    return regionFilter ? group.region === regionFilter : Boolean(group.region);
-  });
-  return copyableUids(selected);
+function matchesRegion(group) {
+  return !regionFilter || group.region === (regionFilter === 'pending' ? '' : regionFilter);
 }
 
-function discordRegionLabel() {
+function reviewUids() {
+  const selected = draft.groups.filter(matchesRegion);
+  if (draft.platform !== 'discord') return copyableUids(selected);
+  const duplicates = duplicateDiscordRows(draft.groups);
+  return copyableUids(selected.filter(group => !duplicates.has(group.id) && (regionFilter || group.region)));
+}
+
+function regionLabel() {
   return regionFilter === 'pending' ? '待确认服务器' : regions[regionFilter];
 }
 
@@ -308,17 +306,22 @@ function renderReview() {
   const discordMode = draft.platform === 'discord';
   const duplicates = discordMode ? duplicateDiscordRows(draft.groups) : new Set();
   const isRejected = group => group.rejected || duplicates.has(group.id);
-  const matchesRegion = group => !regionFilter || (regionFilter === 'pending' ? !group.region : group.region === regionFilter);
-  const selectedGroups = discordMode ? draft.groups.filter(matchesRegion) : draft.groups;
+  const selectedGroups = draft.groups.filter(matchesRegion);
   const currentCount = selectedGroups.filter(group => !isRejected(group)).length;
   const rejectedCount = selectedGroups.length - currentCount;
   const copyCount = reviewUids().length;
   const filters = byId('region-filters');
-  filters.hidden = !discordMode;
-  if (discordMode) {
+  filters.hidden = !discordMode && !draft.loaded;
+  if (!filters.hidden) {
     filters.replaceChildren(...[['', '全部服务器'], ...Object.entries(regions), ['pending', '待确认服务器']].map(([code, name]) => {
       const filter = button(regions[code] ? name + '（' + code + '）' : name,
-        'button' + (code === regionFilter ? ' active' : ''), () => { regionFilter = code; page = 0; notice('review-feedback'); renderReview(); });
+        'button' + (code === regionFilter ? ' active' : ''), () => {
+          regionFilter = code;
+          page = 0;
+          notice('review-feedback');
+          renderReview();
+          filters.querySelector('[aria-pressed="true"]')?.focus();
+        });
       filter.setAttribute('aria-pressed', String(code === regionFilter));
       return filter;
     }));
@@ -326,11 +329,11 @@ function renderReview() {
   byId('current-count').textContent = currentCount;
   byId('rejected-count').textContent = rejectedCount;
   byId('copy-count').textContent = copyCount + ' 个 UID 可复制';
-  byId('copy-label').textContent = discordMode ? '复制' + (discordRegionLabel() || '全部') + ' UID' :
+  byId('copy-label').textContent = discordMode || regionFilter ? '复制' + (regionLabel() || '全部') + ' UID' :
     draft.complete ? '重新复制 UID' : '确认审核完成并复制';
   byId('copy').disabled = !copyCount || busy || copying;
   byId('demo-badge').hidden = !draft.isDemo;
-  byId('review-description').textContent = discordMode ? '检查 UID、服务器和图片，按服务器复制通过的名单。' :
+  byId('review-description').textContent = discordMode || draft.loaded ? '检查 UID、服务器和图片，按服务器复制通过的名单。' :
     draft.isDemo ? '使用虚构评论体验审核和复制。' :
     draft.complete ? '审核已完成。' : '检查评论和截图，再复制当前队列的 UID。';
   for (const [id, selected] of [['current-tab', !rejected], ['rejected-tab', rejected]]) {
@@ -384,7 +387,15 @@ byId('rejected-tab').addEventListener('click', () => { rejected = true; page = 0
 byId('previous').addEventListener('click', () => { page--; renderReview(); });
 byId('next').addEventListener('click', () => { page++; renderReview(); });
 
+function assignMissingRegion(group) {
+  if (typeof group.region === 'string') return false;
+  const candidates = detectRegions(group.entries.map(entry => entry.text).join('\n'));
+  group.region = candidates.length === 1 ? candidates[0] : '';
+  return true;
+}
+
 function newReview(groups, isDemo) {
+  for (const group of groups) assignMissingRegion(group);
   Object.assign(draft, { groups, isDemo, loaded: true, complete: false });
   rejected = false;
   page = 0;
@@ -640,8 +651,8 @@ function copyComplete(count) {
   draft.complete = true;
   if (byId('copy-dialog').open) byId('copy-dialog').close();
   renderReview();
-  notice('review-feedback', draft.platform === 'discord'
-    ? '已复制' + (discordRegionLabel() || '全部服务器') + '的 ' + count + ' 个 UID。'
+  notice('review-feedback', draft.platform === 'discord' || regionFilter
+    ? '已复制' + (regionLabel() || '全部服务器') + '的 ' + count + ' 个 UID。'
     : '审核已完成，已复制 ' + count + ' 个 UID。', 'success');
   saveDraft();
 }
@@ -675,10 +686,9 @@ byId('retry-copy').addEventListener('click', copyReview);
 byId('confirm-manual').addEventListener('click', () => copyComplete(reviewUids().length));
 
 const migrated = draft.groups.map(migrateReviewUids).some(Boolean);
-if (migrated) {
-  draft.complete = false;
-  saveDraft();
-}
+const regionsAssigned = draft.groups.map(assignMissingRegion).some(Boolean);
+if (migrated) draft.complete = false;
+if (migrated || regionsAssigned) saveDraft();
 
 if (draft.url) {
   byId('post-url').value = draft.url;
