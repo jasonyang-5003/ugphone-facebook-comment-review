@@ -1,7 +1,7 @@
 {
   "name": "ugphone-comment-review",
-  "version": "1.0.2",
-  "description": "UgPhone Facebook comment review",
+  "version": "1.1.0",
+  "description": "UgPhone social media comment collection and UID review",
   "author": "UgPhone",
   "private": true,
   "type": "module",
@@ -25,7 +25,7 @@
     ],
     "win": {
       "icon": "public/favicon.ico",
-      "signAndEditExecutable": false
+      "signExecutable": false
     },
     "nsis": {
       "installerIcon": "public/favicon.ico",

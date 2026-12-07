@@ -4,26 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>API Token 教程 · UgPhone</title>
+  <link rel="icon" href="/favicon.ico?v=mascot">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <a class="skip" href="#main">跳转到内容</a>
   <aside class="rail">
-    <a class="brand" href="/" aria-label="UgPhone 评论运营工作台"><span class="brand-mark" aria-hidden="true">U</span><span><strong>UgPhone</strong><small>评论运营工作台</small></span></a>
+    <a class="brand" href="/" aria-label="UgPhone 评论运营工作台"><img class="brand-mark" src="/favicon.ico?v=mascot" alt=""><span><strong>UgPhone</strong><small>评论运营工作台</small></span></a>
     <nav aria-label="主导航">
-      <a class="nav-link" href="/"><span class="icon i-comment" aria-hidden="true"></span>评论收集</a>
+      <a class="nav-link" href="/"><span class="icon i-comment" aria-hidden="true"></span>Facebook / X</a>
+      <a class="nav-link" href="/discord"><span class="icon i-comment" aria-hidden="true"></span>Discord</a>
       <a class="nav-link selected" href="/guide.html" aria-current="page"><span class="icon i-book" aria-hidden="true"></span>API Token 教程</a>
     </nav>
   </aside>
   <header class="topbar"><span class="breadcrumb">运营工具 <span aria-hidden="true">/</span> <b>API Token 教程</b></span><a class="button" href="/">返回评论收集</a></header>
   <main id="main" class="workspace guide">
-    <section class="intro"><h1>获取 Apify API Token</h1><p>使用个人 Apify 账号和额度连接评论收集工具。</p></section>
+    <section class="intro"><h1>获取 Apify API Token</h1><p>使用个人 Apify 账号和额度连接活动回复收集工具。</p></section>
     <ol class="guide-steps">
       <li class="card guide-step"><span class="step-number" aria-hidden="true">01</span><div><h2>注册或登录 Apify</h2><p>打开 Apify Console，已有账号直接登录。首次使用可注册 Free 计划，并在账单页查看可用额度。</p><a class="button" href="https://console.apify.com/" target="_blank" rel="noopener noreferrer">打开 Apify Console ↗</a></div></li>
       <li class="card guide-step"><span class="step-number" aria-hidden="true">02</span><div><h2>创建并复制 API Token</h2><p>登录后打开 <strong>Settings → Integrations</strong>，找到 <strong>API tokens</strong>，创建一个个人 Token。可以命名为「UgPhone 评论收集」，然后复制完整的 Token。</p><a class="button" href="https://console.apify.com/settings/integrations" target="_blank" rel="noopener noreferrer">打开 API Token 设置 ↗</a></div></li>
-      <li class="card guide-step"><span class="step-number" aria-hidden="true">03</span><div><h2>回到工具页完成连接</h2><p>点击右上角「连接 Apify」，粘贴 Token，再点击「验证并连接」。看到自己的 Apify 用户名后，即可输入 Facebook 活动帖链接。</p><a class="button primary" href="/">返回评论收集</a></div></li>
+      <li class="card guide-step"><span class="step-number" aria-hidden="true">03</span><div><h2>回到工具页完成连接</h2><p>点击右上角「连接 Apify」，粘贴 Token，再点击「验证并连接」。看到自己的 Apify 用户名后，即可输入 Facebook 或 X 活动帖链接。</p><a class="button primary" href="/">返回活动回复收集</a></div></li>
     </ol>
-    <aside class="guide-note"><h2>额度与 Token</h2><p>使用个人账号的共享额度，抓取前可在 Apify 控制台查看余额。Windows 桌面版使用系统加密保存 Token，重新打开软件即可继续使用。网页版在当前标签页记住连接。若 Token 泄露，可在 Apify 控制台撤销并创建新的 Token。</p><a href="https://www.apify.com/pricing" target="_blank" rel="noopener noreferrer">查看 Apify 计划和额度 ↗</a></aside>
+    <aside class="guide-note"><h2>额度与 Token</h2><p>使用个人账号的共享额度，抓取前可在 Apify 控制台查看余额。X 回复由 Kaito Twitter Replies Scraper 抓取，单次费用上限为 0.50 美元。Windows 桌面版使用系统加密保存 Token，重新打开软件即可继续使用。网页版在当前标签页记住连接。若 Token 泄露，可在 Apify 控制台撤销并创建新的 Token。</p><a href="https://www.apify.com/pricing" target="_blank" rel="noopener noreferrer">查看 Apify 计划和额度 ↗</a></aside>
+
   </main>
 </body>
 </html>

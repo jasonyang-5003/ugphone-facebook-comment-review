@@ -40,6 +40,20 @@ export async function startRun(token, url, limit) {
   return body.data;
 }
 
+export async function startXRun(token, postId, limit) {
+  const post = String(postId || '');
+  if (!/^\d{1,20}$/.test(post)) throw new Error('X 帖子编号无效。');
+  const input = {
+    conversation_ids: [post],
+    max_items_per_conversation: limit ?? 1000,
+  };
+  const { body } = await request(token,
+    '/acts/kaitoeasyapi~twitter-reply/runs?maxTotalChargeUsd=0.50',
+    { method: 'POST', body: JSON.stringify(input) });
+  if (!body.data?.id) throw new Error('Apify 未返回 X 抓取任务编号。');
+  return body.data;
+}
+
 export async function getRun(token, id) {
   const { body } = await request(token, '/actor-runs/' + encodeURIComponent(id));
   return body.data;

@@ -2,18 +2,25 @@ import { app, BrowserWindow, clipboard, ipcMain, protocol, safeStorage, session,
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getAccount, startRun, getRun, getComments } from '../public/apify.js';
-import { facebookUrl, httpsUrl } from '../public/comments.js';
+import { getAccount, startRun, startXRun, getRun, getComments } from '../public/apify.js';
+import { facebookUrl, xPost, httpsUrl } from '../public/comments.js';
+
+import { getDiscordBot, discordUrl } from '../public/discord.js';
+import { collectDiscordWithImages, getDiscordImage } from './discord-service.mjs';
 
 const appUrl = 'ugphone-review://app';
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
+  ['/discord', ['index.html', 'text/html']],
   ['/guide.html', ['guide.html', 'text/html']],
   ['/style.css', ['style.css', 'text/css']],
   ['/app.js', ['app.js', 'text/javascript']],
   ['/apify.js', ['apify.js', 'text/javascript']],
   ['/comments.js', ['comments.js', 'text/javascript']],
   ['/demo.js', ['demo.js', 'text/javascript']],
+  ['/x-demo.js', ['x-demo.js', 'text/javascript']],
+  ['/discord.js', ['discord.js', 'text/javascript']],
+  ['/discord-review.js', ['discord-review.js', 'text/javascript']],
   ['/demo-proof.png', ['demo-proof.png', 'image/png']],
   ['/favicon.ico', ['favicon.ico', 'image/x-icon']],
 ]);
@@ -25,6 +32,9 @@ protocol.registerSchemesAsPrivileged([
 let window;
 let connection;
 let vaultPath;
+let discordConnection;
+let discordVaultPath;
+let discordRestoreError;
 
 function accountInfo() {
   return connection ? { id: connection.id, username: connection.username } : null;
@@ -82,7 +92,25 @@ function checkedId(value) {
 }
 
 function isPage(value) {
-  return value === appUrl + '/' || value === appUrl + '/guide.html';
+  return typeof value === 'string' && ['/', '/discord', '/guide.html']
+    .some(path => value.split('#')[0] === appUrl + path);
+}
+
+async function connectDiscord(token) {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows 加密当前不可用。');
+  const account = await getDiscordBot(token);
+  const next = { ...account, token };
+  const temp = discordVaultPath + '.tmp';
+  try {
+    await writeFile(temp, safeStorage.encryptString(JSON.stringify(next)));
+    await rename(temp, discordVaultPath);
+  } catch {
+    await rm(temp, { force: true }).catch(() => {});
+    throw new Error('无法加密保存 Discord 连接。');
+  }
+  discordConnection = next;
+  discordRestoreError = null;
+  return account;
 }
 
 function registerBridge(restoreError) {
@@ -91,14 +119,33 @@ function registerBridge(restoreError) {
       if (restoreError && !connection) throw restoreError;
       return accountInfo();
     },
+    discordAccount: () => {
+      if (discordRestoreError) throw discordRestoreError;
+      return discordConnection ? { id: discordConnection.id, username: discordConnection.username } : null;
+    },
+    discordConnect: connectDiscord,
+    discordDisconnect: async () => {
+      await rm(discordVaultPath, { force: true });
+      discordConnection = null;
+      discordRestoreError = null;
+    },
+    discordCollect: (url, start, end) => {
+      if (!discordConnection) throw new Error('请先连接 Discord Bot。');
+      return collectDiscordWithImages(discordConnection.token, url, start, end);
+    },
     connect,
     disconnect,
     start: (owner, value, limit) => {
-      const url = facebookUrl(typeof value === 'string' ? value : '');
-      if (!url || (limit !== null && (!Number.isSafeInteger(limit) || limit < 1))) {
-        throw new Error('帖子链接或抓取条数无效。');
+      const inputUrl = typeof value === 'string' ? value : '';
+      const validLimit = limit !== null && (!Number.isSafeInteger(limit) || limit < 1);
+      if (validLimit) throw new Error('抓取条数无效。');
+      const x = xPost(inputUrl);
+      if (x) return startXRun(currentToken(owner), x.id, limit);
+      const facebook = facebookUrl(inputUrl);
+      if (!facebook) {
+        throw new Error('请输入有效的 Facebook 或 X 帖子 HTTPS 链接。');
       }
-      return startRun(currentToken(owner), url, limit);
+      return startRun(currentToken(owner), facebook, limit);
     },
     run: (owner, id) => getRun(currentToken(owner), checkedId(id)),
     comments: (owner, id) => getComments(currentToken(owner), checkedId(id), () => {}),
@@ -113,7 +160,7 @@ function registerBridge(restoreError) {
     ipcMain.handle('review:' + name, async (event, ...args) => {
       if (event.sender !== window?.webContents || event.senderFrame !== event.sender.mainFrame ||
           !isPage(event.senderFrame.url)) return { error: '此页面无权使用桌面接口。' };
-      const editing = name === 'connect' || name === 'disconnect';
+      const editing = ['connect', 'disconnect', 'discordConnect', 'discordDisconnect'].includes(name);
       if (editing && editingConnection) return { error: '连接操作正在进行，请稍候。' };
       if (editing) editingConnection = true;
       try {
@@ -129,6 +176,10 @@ function registerBridge(restoreError) {
 
 async function serveAsset(request) {
   const url = new URL(request.url);
+  if (url.host === 'app' && url.pathname.startsWith('/discord-image/')) {
+    const image = getDiscordImage(url.pathname.slice('/discord-image/'.length));
+    return image ? new Response(new Uint8Array(image.bytes), { headers: { 'Content-Type': image.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } }) : new Response('Not found', { status: 404 });
+  }
   const asset = url.host === 'app' && assets.get(url.pathname);
   if (!asset) return new Response('Not found', { status: 404 });
   const [file, type] = asset;
@@ -166,7 +217,10 @@ function openWindow() {
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
     const safe = httpsUrl(url);
-    if (safe && (facebookUrl(safe) || ['console.apify.com', 'www.apify.com'].includes(new URL(safe).hostname))) {
+    if (safe && (facebookUrl(safe) || xPost(safe) || discordUrl(safe) ||
+        safe === 'https://discord.com/developers/applications' ||
+        safe === 'https://discord.com/oauth2/authorize?client_id=1577971747557212190&scope=bot&permissions=66560' ||
+        ['console.apify.com', 'www.apify.com'].includes(new URL(safe).hostname))) {
       void shell.openExternal(safe).catch(() => {});
     }
     return { action: 'deny' };
@@ -184,6 +238,14 @@ else {
 
   app.whenReady().then(async () => {
     vaultPath = join(app.getPath('userData'), 'apify-connection.bin');
+    discordVaultPath = join(app.getPath('userData'), 'discord-connection.bin');
+    try {
+      const saved = JSON.parse(safeStorage.decryptString(await readFile(discordVaultPath)));
+      if (typeof saved.token !== 'string' || !saved.id || typeof saved.username !== 'string') throw new Error();
+      discordConnection = saved;
+    } catch (error) {
+      if (error.code !== 'ENOENT') discordRestoreError = new Error('无法读取已保存的 Discord 连接，请重新连接。');
+    }
     let restoreError;
     try {
       await restoreConnection();

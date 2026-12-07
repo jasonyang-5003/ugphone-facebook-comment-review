@@ -3,39 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Facebook 评论收集 · UgPhone</title>
+  <title>社媒评论收集 · UgPhone</title>
+  <link rel="icon" href="/favicon.ico?v=mascot">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">跳转到内容</a>
   <aside class="rail">
-    <a class="brand" href="/" aria-label="UgPhone 评论运营工作台"><span class="brand-mark" aria-hidden="true">U</span><span><strong>UgPhone</strong><small>评论运营工作台</small></span></a>
+    <a class="brand" href="/" aria-label="UgPhone 评论运营工作台"><img class="brand-mark" src="/favicon.ico?v=mascot" alt=""><span><strong>UgPhone</strong><small>评论运营工作台</small></span></a>
     <nav aria-label="主导航">
-      <a class="nav-link selected" href="/" aria-current="page"><span class="icon i-comment" aria-hidden="true"></span>评论收集</a>
+      <a id="social-nav" class="nav-link selected" href="/" aria-current="page"><span class="icon i-comment" aria-hidden="true"></span>Facebook / X</a>
+      <a id="discord-nav" class="nav-link" href="/discord"><span class="icon i-comment" aria-hidden="true"></span>Discord</a>
       <a class="nav-link" href="/guide.html"><span class="icon i-book" aria-hidden="true"></span>API Token 教程</a>
     </nav>
   </aside>
-  <header class="topbar"><span class="breadcrumb">运营工具 <span aria-hidden="true">/</span> <b>评论收集</b></span><button id="account-button" class="button account" type="button"><span class="connection-dot" aria-hidden="true"></span><span id="account-label">连接 Apify</span></button></header>
+  <header class="topbar"><span class="breadcrumb">社媒评论收集 <span aria-hidden="true">/</span> <b id="page-section">Facebook / X</b></span><button id="account-button" class="button account" type="button"><span class="connection-dot" aria-hidden="true"></span><span id="account-label">连接 Apify</span></button></header>
   <main id="main" class="workspace">
     <section class="intro">
-      <div class="platform"><span aria-hidden="true">f</span> Facebook</div>
-      <h1>Facebook 评论收集</h1>
-      <p>抓取活动帖评论、核验截图凭证，生成可复制的 UgPhone UID 名单。</p>
+      <div class="platform"><span id="platform-symbol" aria-hidden="true">f</span> <span id="platform-name">Facebook 与 X</span></div>
+      <h1 id="page-title">社媒评论收集</h1>
+      <p id="page-description">抓取 Facebook 和 X 活动帖回复，审核后复制 UgPhone UID 名单。</p>
     </section>
     <section class="card capture" aria-labelledby="capture-title">
-      <div class="card-title"><span class="tile tile-blue" aria-hidden="true"><span class="icon i-link"></span></span><div><h2 id="capture-title">抓取评论</h2><p>使用已连接的 Apify 账号额度。</p></div></div>
+      <div class="card-title"><span class="tile tile-blue" aria-hidden="true"><span class="icon i-link"></span></span><div><h2 id="capture-title">抓取评论</h2><p id="capture-note">使用已连接的 Apify 账号额度。X 抓取单次费用上限为 0.50 美元。</p></div></div>
       <form id="capture-form">
         <div class="capture-fields">
-          <label class="url-field" for="post-url">Facebook 活动帖链接<input id="post-url" type="url" required placeholder="https://www.facebook.com/…" autocomplete="off"></label>
+          <label class="url-field" for="post-url">Facebook 或 X 活动帖链接<input id="post-url" type="url" required placeholder="Facebook 或 X 活动帖链接" autocomplete="off"></label>
           <button id="start" type="submit" class="button primary"><span class="icon i-arrow" aria-hidden="true"></span>开始抓取</button>
         </div>
         <div class="capture-meta">
-          <label for="limit">最多抓取<input id="limit" type="number" min="1" step="1" value="1000" inputmode="numeric" title="留空时按 Apify 可取得的数量抓取">条评论及回复</label>
-          <button id="demo" type="button" class="text-button">查看示例 <span aria-hidden="true">↗</span></button>
+          <label id="limit-field" for="limit">最多展示<input id="limit" type="number" min="1" step="1" value="1000" inputmode="numeric" title="X 留空默认 1000 条。实际抓取量可能因 Apify 分页超过此数。">条评论及回复</label>
+          <div class="demo-actions"><button id="demo" type="button" class="text-button">Facebook 示例</button><button id="x-demo" type="button" class="text-button">X 示例</button><button id="discord-demo" type="button" class="text-button" hidden>Discord 示例</button></div>
+        </div>
+        <div id="discord-time" class="discord-time" hidden>
+          <label>开始时间（北京时间）<input id="start-time" type="datetime-local" step="60"></label>
+          <label>截止时间（含所选分钟）<input id="end-time" type="datetime-local" step="60"></label>
         </div>
       </form>
       <div id="run-feedback" class="feedback" role="status" hidden></div>
+      <a id="run-details" class="text-button" target="_blank" rel="noopener noreferrer" hidden>查看 Apify 运行详情</a>
       <div class="pending-actions"><button id="resume" class="button" type="button" hidden>继续读取结果</button><button id="discard" class="text-button" type="button" hidden>放弃读取</button></div>
     </section>
     <section class="card review" aria-labelledby="review-title">
@@ -49,6 +56,7 @@
         <span id="copy-count" class="copy-count" aria-live="polite">0 个 UID 可复制</span>
       </div>
       <div id="review-feedback" class="feedback inline-feedback" role="status" hidden></div>
+      <div id="region-filters" class="region-filters" aria-label="兑换码服务器" hidden></div>
       <div class="table-head" aria-hidden="true"><span>UgPhone UID</span><span>评论内容与截图</span><span>审核</span></div>
       <div id="rows"></div>
       <div id="pagination" class="pagination" hidden>
@@ -60,12 +68,19 @@
   <dialog id="account-dialog" aria-labelledby="account-title">
     <div class="modal-head"><h2 id="account-title">连接 Apify</h2><button type="button" class="button icon-button" data-close aria-label="关闭">×</button></div>
     <p id="account-description">填入自己的 Apify API Token，抓取消耗该账号的额度。</p>
+    <div id="discord-connection-guide" class="guide-note discord-step" hidden>
+      <h3>第一步　邀请 Bot</h3>
+      <p>将 UgPhone Bot 邀请进要采集的服务器，并在活动频道保留查看频道、读取消息历史权限。</p>
+      <a class="button primary" href="https://discord.com/oauth2/authorize?client_id=1577971747557212190&amp;scope=bot&amp;permissions=66560" target="_blank" rel="noopener noreferrer">邀请 UgPhone Bot ↗</a>
+    </div>
     <form id="account-form">
-      <label for="token">Apify API Token</label>
+      <h3 id="discord-token-step" hidden>第二步　输入 Bot Token</h3>
+      <p id="discord-token-instructions" hidden>粘贴管理员私下提供的 Bot Token，然后点击「验证并连接」。</p>
+      <label id="token-label" for="token">Apify API Token</label>
       <div class="token-field"><input id="token" name="token" type="password" spellcheck="false" autocomplete="off" placeholder="apify_api_…" required><button id="toggle-token" type="button" class="button">显示</button></div>
       <p id="token-hint" class="hint">Token 保存在当前标签页，刷新后可以继续使用。</p>
       <div id="account-feedback" class="feedback" role="status" hidden></div>
-      <div class="modal-actions"><a href="/guide.html">如何获取 API Token？</a><button id="disconnect" type="button" class="button" hidden>断开连接</button><button id="connect" type="submit" class="button primary">验证并连接</button></div>
+      <div class="modal-actions"><a id="token-guide" href="/guide.html">如何获取 API Token？</a><button id="disconnect" type="button" class="button" hidden>断开连接</button><button id="connect" type="submit" class="button primary">验证并连接</button></div>
     </form>
   </dialog>
   <dialog id="image-dialog" class="image-dialog" aria-labelledby="image-title">

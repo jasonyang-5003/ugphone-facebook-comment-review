@@ -27,7 +27,7 @@ button:disabled { cursor: default; opacity: .62; }
 .rail { position: fixed; inset: 0 auto 0 0; width: var(--rail); padding: 30px 19px; background: var(--nav); color: #fff; }
 .brand { display: flex; align-items: center; gap: 12px; margin: 1px 7px 43px; color: #fff; text-decoration: none; }
 .brand:hover { color: #fff; }
-.brand-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #6d92ff; color: #101b31; font-size: 24px; font-weight: 800; }
+.brand-mark { display: block; width: 40px; height: 40px; object-fit: contain; }
 .brand strong, .brand small { display: block; }
 .brand strong { font-size: 20px; line-height: 1.18; letter-spacing: -.035em; }
 .brand small { margin-top: 4px; font-size: 12px; color: #b4c1db; }
@@ -42,7 +42,15 @@ button:disabled { cursor: default; opacity: .62; }
 .workspace { width: min(calc(100% - var(--rail)), 1260px); margin-left: var(--rail); padding: 34px clamp(25px, 3.8vw, 60px) 55px; }
 .intro { margin-bottom: 28px; }
 .platform { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 9px; color: #234caa; font-size: .83rem; font-weight: 700; }
-.platform span { display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; color: #fff; background: #2758d9; font-size: .95rem; }
+.platform #platform-symbol { display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; color: #fff; background: #2758d9; font-size: .95rem; }
+.platform.x-mode #platform-symbol { border-radius: 5px; background: #142139; }
+.demo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
+.discord-time, .region-filters { display: flex; flex-wrap: wrap; gap: 10px; }
+.discord-time label { display: grid; gap: 4px; }
+.region-filters { padding: 12px clamp(12px, 3vw, 25px); }
+.region-filters .active { background: #e7efff; border-color: #84a2ff; color: var(--blue-dark); }
+.uid select { max-width: 100%; min-height: 36px; font: inherit; }
+.discord-status { display: block; margin-top: 4px; }
 h1 { font-size: clamp(29px, 3.1vw, 43px); line-height: 1.22; font-weight: 760; letter-spacing: -.044em; }
 .intro p { margin-top: 10px; color: var(--muted); }
 .card { background: var(--paper); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 3px 10px #263f6310; }
@@ -146,7 +154,12 @@ dialog p { color: var(--muted); margin-bottom: 12px; }
 .step-number { font-weight: 740; color: var(--blue-dark); background: #e8efff; border-radius: 9px; display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px; }
 .guide-step p, .guide-note p { margin: 7px 0 10px; color: var(--muted); }
 .guide-note { border-radius: 12px; margin-top: 18px; padding: 18px 20px; background: #eaf0fb; }
+.guide-note p { margin: 0 0 10px; }
+.guide-note .button { margin: 2px 0 8px; }
 .guide-note h2 { font-size: 1rem; }
+.discord-step h3 { margin: 0 0 8px; font-size: 1rem; }
+.discord-step.guide-note { margin: 0; padding: 14px; }
+#account-form.discord-step { margin-top: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; }
 @media (max-width: 850px) {
   :root { --rail: 0px; }
   .rail { position: static; width: auto; padding: 10px 18px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 19px; }

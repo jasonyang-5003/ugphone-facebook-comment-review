@@ -7,6 +7,10 @@ async function invoke(action, ...args) {
 }
 
 contextBridge.exposeInMainWorld('ugphoneDesktop', {
+  discordAccount: () => invoke('discordAccount'),
+  discordConnect: token => invoke('discordConnect', token),
+  discordDisconnect: () => invoke('discordDisconnect'),
+  discordCollect: (url, start, end) => invoke('discordCollect', url, start, end),
   account: () => invoke('account'),
   connect: token => invoke('connect', token),
   disconnect: () => invoke('disconnect'),
