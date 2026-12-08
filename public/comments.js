@@ -16,9 +16,13 @@ export function facebookUrl(value) {
   return isFacebook && url.pathname !== '/' ? url.href : '';
 }
 
-export function extractUids(text) {
+function digitRuns(text) {
   const normalized = text.replace(/[０-９]/g, digit => String(digit.charCodeAt(0) - 0xff10));
-  return [...new Set(normalized.match(/[0-9]+/g) || [])];
+  return normalized.match(/[0-9]+/g) || [];
+}
+
+export function latestUid(text) {
+  return digitRuns(text).findLast(uid => uid.length >= 5) || '';
 }
 
 export function xPost(value) {
@@ -38,24 +42,31 @@ function previousUidCandidates(text) {
   return Array.from(matches, match => match[1]);
 }
 
-export function migrateReviewUids(group) {
-  if (Array.isArray(group.uids)) return false;
-  const previous = new Set(group.entries.flatMap(entry => previousUidCandidates(entry.text)));
-  const previousUid = previous.size === 1 ? [...previous][0] : '';
-  const savedUid = group.uid || '';
-  group.uids = savedUid === previousUid
-    ? [...new Set(group.entries.flatMap(entry => extractUids(entry.text)))]
-    : extractUids(savedUid);
+export function migrateReviewUids(group, platform) {
+  const entryTexts = group.entries.map(entry => {
+    const text = [entry.postTitle, entry.text].filter(Boolean).join('\n');
+    if (platform === 'discord') return text.replace(/https?:\/\/[^\s<>]+|<[@#:][^>]+>|<a:[^>]+>|<t:[^>]+>/giu, ' ');
+    if (platform === 'x') return text.replace(/https?:\/\/\S+|@[a-z0-9_]+/gi, ' ');
+    return text;
+  });
+  const saved = group.uids ?? (group.uid ? [group.uid] : []);
+  const previous = [...new Set(entryTexts.flatMap(Array.isArray(group.uids) ? digitRuns : previousUidCandidates))];
+  const expected = platform === 'discord' || !Array.isArray(group.uids)
+    ? previous.length === 1 ? previous : []
+    : previous;
+  const wasAutomatic = saved.length === expected.length && saved.every(uid => expected.includes(uid));
+  const uid = latestUid((wasAutomatic ? entryTexts : saved).join('\n'));
+  group.uids = uid ? [uid] : [];
   delete group.uid;
-  return true;
 }
 
-function images(attachments) {
-  const urls = new Set();
-  function visit(value, imageContext = false) {
+function facebookPhotos(attachments) {
+  const originals = new Set();
+  let hasPreview = false;
+  function visit(value, imageContext = false, previewContext = false) {
     if (!value || typeof value !== 'object') return;
     if (Array.isArray(value)) {
-      for (const item of value) visit(item, imageContext);
+      for (const item of value) visit(item, imageContext, previewContext);
       return;
     }
     const type = String(value.type || value.mediaType || value.__typename || '');
@@ -63,10 +74,12 @@ function images(attachments) {
       Object.keys(value).some(key => /^(photo|image|picture)(Url|Uri|Src)?$/i.test(key));
     const explicitOther = /video|link|gif|sticker/i.test(type) && !isImage;
     if (explicitOther) return;
+    const isPreviewType = /thumb|preview|low.?res|blur/i.test(type);
     for (const [key, item] of Object.entries(value)) {
       const imageField = /image|thumb|picture|photo|preview/i.test(key);
+      const isPreview = previewContext || isPreviewType || /thumb|preview|low.?res|blur/i.test(key);
       if (typeof item === 'object') {
-        visit(item, imageField || isImage || /^(media|attachment)$/i.test(key));
+        visit(item, imageField || isImage || /^(media|attachment)$/i.test(key), isPreview);
         continue;
       }
       const url = httpsUrl(item);
@@ -75,11 +88,17 @@ function images(attachments) {
       const hasImageExtension = /\.(?:png|jpe?g|webp|gif|avif|bmp)$/i.test(path);
       const imageHost = /(?:^|\.)(?:fbcdn\.net|fbsbx\.com)$/i.test(new URL(url).hostname);
       if (imageField || (isImage && /^(url|uri|src)$/i.test(key) && !facebookUrl(url)) ||
-          (hasImageExtension || (imageHost && !/\.(?:mp4|webm)$/i.test(path)))) urls.add(url);
+          (hasImageExtension || (imageHost && !/\.(?:mp4|webm)$/i.test(path)))) {
+        if (isPreview) hasPreview = true;
+        else originals.add(url);
+      }
     }
   }
   visit(attachments);
-  return [...urls];
+  return {
+    photos: [...originals],
+    hasPhotoAttachment: originals.size > 0 || hasPreview,
+  };
 }
 
 const asId = value => typeof value === 'string' && value.trim() ? value :
@@ -105,8 +124,8 @@ function normalize(row, index) {
     parentIds,
     authorId: asId(row.profileId) || asId(row.author?.id),
     nested: Number(row.threadingDepth) > 0 || Boolean(replyFromUrl),
-    url, text,
-    photos: images(row.attachments),
+    url, text, timestamp: row.createdAt || row.timestamp || row.time,
+    ...facebookPhotos(row.attachments),
   };
 }
 
@@ -143,7 +162,7 @@ function normalizeXReply(row, postId) {
     authorId: asId(author?.id_str ?? author?.rest_id ?? author?.id ?? raw.user_id_str ?? row.author_id),
     nested: Boolean(parentId && parentId !== postId),
     url: 'https://x.com/i/web/status/' + replyId,
-    text, uidText, photos: [...photos],
+    text, uidText, photos: [...photos], timestamp: raw.created_at || row.createdAt || row.timestamp,
   };
 }
 
@@ -157,13 +176,18 @@ export function groupComments(rows, xPostId, limit) {
     if (xPostId && limit && unique.size >= limit) break;
   }
 
+  const groups = groupReplies([...unique.values()]);
+  return xPostId ? { groups, replyCount: unique.size } : groups;
+}
+
+export function groupReplies(comments) {
   const byId = new Map();
-  for (const comment of unique.values()) {
+  for (const comment of comments) {
     for (const alias of [comment.id, ...comment.aliases]) byId.set(alias, comment);
   }
 
   const groupsByRoot = new Map();
-  for (const comment of unique.values()) {
+  for (const comment of comments) {
     let root = comment;
     const visited = new Set([root]);
     while (root.parentIds.length) {
@@ -173,33 +197,55 @@ export function groupComments(rows, xPostId, limit) {
       visited.add(root);
     }
     const sameAuthor = root.authorId && comment.authorId === root.authorId;
-    if (!sameAuthor || root.nested || root.parentIds.length) root = comment;
+    if (!sameAuthor) root = comment;
     if (!groupsByRoot.has(root.id)) groupsByRoot.set(root.id, { root, replies: [] });
     if (root !== comment) groupsByRoot.get(root.id).replies.push(comment);
   }
 
-  const groups = [];
-  const byAuthorAndUid = new Map();
-  for (const { root, replies } of groupsByRoot.values()) {
-    const comments = [root, ...replies];
-    const uids = [...new Set(comments.flatMap(comment => extractUids(comment.uidText ?? comment.text)))];
-    const mergeKey = !root.parentIds.length && !root.nested && root.authorId && uids.length === 1
-      ? JSON.stringify([root.authorId, uids[0]]) : '';
-    const entries = comments.map(comment => ({
+  return [...groupsByRoot.values()].map(({ root, replies }) => {
+    const ordered = [root, ...replies.sort((a, b) => {
+      if (a.timestamp && b.timestamp) return Date.parse(a.timestamp) - Date.parse(b.timestamp) || compareNumericIds(a.id, b.id);
+      return compareNumericIds(a.id, b.id);
+    })];
+    const uid = ordered.map(comment => latestUid(comment.uidText ?? comment.text)).findLast(Boolean);
+    const entries = ordered.map(comment => ({
       text: comment.text,
+      postTitle: comment.postTitle,
+      timestamp: comment.timestamp,
       url: comment.url,
       photos: comment.photos,
+      hasPhotoAttachment: comment.hasPhotoAttachment,
+      missingImages: comment.missingImages,
       reply: comment !== root || comment.nested || Boolean(comment.parentIds.length),
     }));
-    if (mergeKey && byAuthorAndUid.has(mergeKey)) {
-      byAuthorAndUid.get(mergeKey).entries.push(...entries);
-    } else {
-      const group = { id: root.id, uids, entries, rejected: false };
-      groups.push(group);
-      if (mergeKey) byAuthorAndUid.set(mergeKey, group);
+    return { id: root.id, uids: uid ? [uid] : [], entries, rejected: false };
+  });
+}
+
+function compareNumericIds(a, b) {
+  return /^\d+$/.test(a) && /^\d+$/.test(b) ? a.length - b.length || a.localeCompare(b) : 0;
+}
+
+export function mergeReviewGroups(groups) {
+  const merged = new Map();
+  for (const group of groups) {
+    const uid = group.uids[0];
+    const key = uid ? 'uid:' + uid : 'comment:' + group.id;
+    const latestTime = group.entries.reduce((latest, entry) => Math.max(latest, Date.parse(entry.timestamp) || 0), 0);
+    if (!merged.has(key)) merged.set(key, { ...group, entries: [], members: [], latestTime, latestId: group.id });
+    const review = merged.get(key);
+    review.members.push(group);
+    for (const entry of group.entries) review.entries.push(entry);
+    // A prior rejection stays in effect when saved reviews are merged.
+    review.rejected ||= group.rejected;
+    const order = latestTime - review.latestTime || compareNumericIds(group.id, review.latestId);
+    if (order > 0) {
+      review.region = group.region;
+      review.latestTime = latestTime;
+      review.latestId = group.id;
     }
   }
-  return xPostId ? { groups, replyCount: unique.size } : groups;
+  return [...merged.values()];
 }
 
 export function copyableUids(groups) {

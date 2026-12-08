@@ -1,9 +1,9 @@
 import { getAccount, startRun, startXRun, getRun, getComments } from './apify.js';
-import { facebookUrl, xPost, groupComments, copyableUids, extractUids, migrateReviewUids } from './comments.js';
+import { facebookUrl, xPost, groupComments, copyableUids, latestUid, mergeReviewGroups, migrateReviewUids } from './comments.js';
 import { demoRows, demoProof } from './demo.js';
 import { xDemoPostId, xDemoRows } from './x-demo.js';
 import { discordUrl } from './discord.js';
-import { prepareDiscordReview, duplicateDiscordRows, detectRegions, regions } from './discord-review.js';
+import { prepareDiscordReview, detectRegions, regions } from './discord-review.js';
 
 const byId = id => document.getElementById(id);
 const authKey = 'ugphone-apify-v1';
@@ -16,7 +16,7 @@ if (desktop) {
 const socialDraftKey = 'ugphone-review-v1';
 const discordDraftKey = 'ugphone-discord-review-v1';
 const draftKey = discordPage ? discordDraftKey : socialDraftKey;
-const pageSize = 20;
+let pageSize = 20;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function load(key, fallback) {
@@ -202,7 +202,7 @@ for (const close of document.querySelectorAll('[data-close]')) {
 
 function putEntry(entry) {
   const node = make('div', 'entry');
-  if (entry.timestamp) node.append(make('time', 'reply-label', beijingTime.format(new Date(entry.timestamp))));
+  if (Number.isFinite(Date.parse(entry.timestamp))) node.append(make('time', 'reply-label', beijingTime.format(new Date(entry.timestamp))));
   if (entry.postTitle) node.append(make('strong', '', entry.postTitle));
   if (entry.reply) node.append(make('span', 'reply-label', '楼中楼回复'));
   if (entry.text) node.append(make('p', '', entry.text));
@@ -226,6 +226,9 @@ function putEntry(entry) {
   }
   if (entry.photos.length) node.append(proofs);
   if (entry.missingImages) node.append(make('p', 'unavailable', entry.missingImages + ' 张图片未能保存，请查看原消息。'));
+  if (entry.hasPhotoAttachment && !entry.photos.length) {
+    node.append(make('p', 'unavailable', '已上传图片，采集结果仅有缩略图。请查看原评论。'));
+  }
   if (!entry.text && !entry.photos.length) node.append(make('p', 'unavailable', '没有可显示的正文或截图'));
   if (entry.url) {
     const link = make('a', '', '查看原评论 ↗');
@@ -240,10 +243,11 @@ function putEntry(entry) {
 function changed() {
   draft.complete = false;
   notice('review-feedback');
+  byId('footer-feedback').textContent = '';
   saveDraft();
 }
 
-function putUid(group, discordMode, duplicate) {
+function putUid(group) {
   const cell = make('div', 'uid');
   if (group.uids.length) {
     for (const uid of group.uids) cell.append(make('strong', 'uid-value', uid));
@@ -251,10 +255,10 @@ function putUid(group, discordMode, duplicate) {
   cell.append(button(group.uids.length ? '修改' : '补填 UID', 'text-button', () => {
     const field = make('input');
     field.type = 'text';
-    field.pattern = '[0-9０-９ ]*';
+    field.pattern = '[0-9０-９]{5,}';
+    field.required = true;
     field.setAttribute('aria-label', 'UgPhone UID');
-    field.title = discordMode ? '输入一个 UID' : '多个 UID 用空格分隔';
-    if (discordMode) field.pattern = '[0-9０-９]*';
+    field.title = '请输入一个至少 5 位的 UID';
     field.value = group.uids.join(' ');
     const form = make('form');
     form.append(field, button('取消', 'text-button', renderReview));
@@ -263,7 +267,9 @@ function putUid(group, discordMode, duplicate) {
     form.append(save);
     form.addEventListener('submit', event => {
       event.preventDefault();
-      group.uids = extractUids(field.value);
+      const uid = latestUid(field.value);
+      if (!uid) return;
+      for (const member of group.members) member.uids = [uid];
       changed();
       renderReview();
     });
@@ -279,11 +285,12 @@ function putUid(group, discordMode, duplicate) {
     select.append(option);
   }
   select.value = group.region;
-  select.addEventListener('change', () => { group.region = select.value; changed(); renderReview(); });
+  select.addEventListener('change', () => {
+    for (const member of group.members) member.region = select.value;
+    changed();
+    renderReview();
+  });
   cell.append(select);
-  if (duplicate || (discordMode && !group.rejected && (!group.region || !group.uids.length))) {
-    cell.append(make('span', 'discord-status unavailable', duplicate ? '较早的重复提交' : '待确认'));
-  }
   return cell;
 }
 
@@ -291,11 +298,50 @@ function matchesRegion(group) {
   return !regionFilter || group.region === (regionFilter === 'pending' ? '' : regionFilter);
 }
 
-function reviewUids() {
-  const selected = draft.groups.filter(matchesRegion);
-  if (draft.platform !== 'discord') return copyableUids(selected);
-  const duplicates = duplicateDiscordRows(draft.groups);
-  return copyableUids(selected.filter(group => !duplicates.has(group.id) && (regionFilter || group.region)));
+function reviewUids(groups = mergeReviewGroups(draft.groups)) {
+  const discordAll = draft.platform === 'discord' && !regionFilter;
+  return copyableUids(groups.filter(group => matchesRegion(group) && (!discordAll || group.region)));
+}
+
+function isRejected(group) {
+  return group.rejected || !group.uids.length;
+}
+
+function canExcludeForMissingImage(group) {
+  return !isRejected(group) && !group.entries.some(entry => entry.photos.length || entry.hasPhotoAttachment || entry.missingImages);
+}
+
+function syncCopyButtons(count = reviewUids().length) {
+  for (const id of ['copy', 'copy-bottom']) byId(id).disabled = !count || busy || copying;
+}
+
+function goToPage(index) {
+  page = index;
+  renderReview();
+  byId('review-title').focus({ preventScroll: true });
+  byId('review-title').scrollIntoView({ block: 'start' });
+}
+
+function renderPagination(pageCount) {
+  byId('pagination').hidden = pageCount < 2;
+  byId('previous').disabled = page === 0;
+  byId('next').disabled = page === pageCount - 1;
+  byId('jump-page-number').max = pageCount;
+  byId('jump-page-number').value = page + 1;
+  const visible = pageCount <= 7
+    ? Array.from({ length: pageCount }, (_, index) => index)
+    : [...new Set([0, page - 1, page, page + 1, pageCount - 1])].filter(index => index >= 0 && index < pageCount);
+  const links = byId('page-links');
+  links.replaceChildren();
+  let previous = -1;
+  for (const index of visible) {
+    if (index > previous + 1) links.append(make('span', '', '…'));
+    const link = button(String(index + 1), 'button', () => goToPage(index));
+    link.setAttribute('aria-label', '第 ' + (index + 1) + ' 页');
+    if (index === page) link.setAttribute('aria-current', 'page');
+    links.append(link);
+    previous = index;
+  }
 }
 
 function regionLabel() {
@@ -304,12 +350,14 @@ function regionLabel() {
 
 function renderReview() {
   const discordMode = draft.platform === 'discord';
-  const duplicates = discordMode ? duplicateDiscordRows(draft.groups) : new Set();
-  const isRejected = group => group.rejected || duplicates.has(group.id);
-  const selectedGroups = draft.groups.filter(matchesRegion);
+  const groups = mergeReviewGroups(draft.groups);
+  const selectedGroups = groups.filter(matchesRegion);
   const currentCount = selectedGroups.filter(group => !isRejected(group)).length;
   const rejectedCount = selectedGroups.length - currentCount;
-  const copyCount = reviewUids().length;
+  const copyCount = reviewUids(groups).length;
+  byId('review-options').hidden = !draft.loaded;
+  byId('review-footer').hidden = !draft.loaded;
+  byId('exclude-no-image').disabled = !groups.some(canExcludeForMissingImage);
   const filters = byId('region-filters');
   filters.hidden = !discordMode && !draft.loaded;
   if (!filters.hidden) {
@@ -319,6 +367,7 @@ function renderReview() {
           regionFilter = code;
           page = 0;
           notice('review-feedback');
+          byId('footer-feedback').textContent = '';
           renderReview();
           filters.querySelector('[aria-pressed="true"]')?.focus();
         });
@@ -331,7 +380,7 @@ function renderReview() {
   byId('copy-count').textContent = copyCount + ' 个 UID 可复制';
   byId('copy-label').textContent = discordMode || regionFilter ? '复制' + (regionLabel() || '全部') + ' UID' :
     draft.complete ? '重新复制 UID' : '确认审核完成并复制';
-  byId('copy').disabled = !copyCount || busy || copying;
+  syncCopyButtons(copyCount);
   byId('demo-badge').hidden = !draft.isDemo;
   byId('review-description').textContent = discordMode || draft.loaded ? '检查 UID、服务器和图片，按服务器复制通过的名单。' :
     draft.isDemo ? '使用虚构评论体验审核和复制。' :
@@ -344,10 +393,7 @@ function renderReview() {
   const filtered = selectedGroups.filter(group => isRejected(group) === rejected);
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   page = Math.min(page, pageCount - 1);
-  byId('pagination').hidden = pageCount < 2;
-  byId('page-number').textContent = (page + 1) + ' / ' + pageCount;
-  byId('previous').disabled = page === 0;
-  byId('next').disabled = page === pageCount - 1;
+  renderPagination(pageCount);
   const rows = byId('rows');
   rows.replaceChildren();
   if (!filtered.length) {
@@ -363,12 +409,13 @@ function renderReview() {
     rows.append(empty);
     return;
   }
-  for (const group of filtered.slice(page * pageSize, (page + 1) * pageSize)) {
+  const pageGroups = pageSize === Infinity ? filtered : filtered.slice(page * pageSize, (page + 1) * pageSize);
+  for (const group of pageGroups) {
     const row = make('article', 'comment-row');
     const content = make('div', 'comment-content');
-    content.append(...group.entries.map(putEntry));
+    for (const entry of group.entries) content.append(putEntry(entry));
     const move = button(rejected ? '恢复' : '×', 'button icon-button ' + (rejected ? 'restore' : 'remove'), () => {
-      group.rejected = !rejected;
+      for (const member of group.members) member.rejected = !rejected;
       changed();
       renderReview();
       rows.querySelector('.icon-button')?.focus();
@@ -376,16 +423,37 @@ function renderReview() {
     });
     move.setAttribute('aria-label', rejected ? '恢复此评论' : '移至不符合要求');
     move.title = move.getAttribute('aria-label');
-    if (duplicates.has(group.id)) move.disabled = true;
-    row.append(putUid(group, discordMode, duplicates.has(group.id)), content, move);
+    if (!group.uids.length) {
+      move.disabled = true;
+      move.title = '补填至少 5 位的 UID 后即可恢复';
+    }
+    row.append(putUid(group), content, move);
     rows.append(row);
   }
 }
 
 byId('current-tab').addEventListener('click', () => { rejected = false; page = 0; renderReview(); });
 byId('rejected-tab').addEventListener('click', () => { rejected = true; page = 0; renderReview(); });
-byId('previous').addEventListener('click', () => { page--; renderReview(); });
-byId('next').addEventListener('click', () => { page++; renderReview(); });
+byId('previous').addEventListener('click', () => goToPage(page - 1));
+byId('next').addEventListener('click', () => goToPage(page + 1));
+byId('jump-page').addEventListener('submit', event => {
+  event.preventDefault();
+  goToPage(byId('jump-page-number').valueAsNumber - 1);
+});
+byId('page-size').addEventListener('change', event => {
+  pageSize = event.target.value === 'all' ? Infinity : Number(event.target.value);
+  page = 0;
+  renderReview();
+});
+byId('exclude-no-image').addEventListener('click', () => {
+  const excluded = mergeReviewGroups(draft.groups).filter(canExcludeForMissingImage);
+  for (const group of excluded) {
+    for (const member of group.members) member.rejected = true;
+  }
+  changed();
+  renderReview();
+  notice('review-feedback', '已将 ' + excluded.length + ' 条未上传图片的审核条目移至不符合要求。', 'success');
+});
 
 function assignMissingRegion(group) {
   if (typeof group.region === 'string') return false;
@@ -396,11 +464,12 @@ function assignMissingRegion(group) {
 
 function newReview(groups, isDemo) {
   for (const group of groups) assignMissingRegion(group);
-  Object.assign(draft, { groups, isDemo, loaded: true, complete: false });
+  Object.assign(draft, { groups, isDemo, loaded: true, complete: false, uidRulesVersion: 2 });
   rejected = false;
   page = 0;
   regionFilter = '';
   notice('review-feedback');
+  byId('footer-feedback').textContent = '';
   renderReview();
   saveDraft();
 }
@@ -459,7 +528,7 @@ byId('discord-demo').addEventListener('click', () => {
   draft.resultFeedback = null;
   showRunDetails();
   updatePlatform('discord');
-  notice('run-feedback', 'Discord 示例包含 6 条消息，可检查图片、重复 UID 和服务器分类。');
+  notice('run-feedback', 'Discord 示例包含 6 条消息，可检查图片、同 UID 合并和服务器分类。');
   newReview(prepareDiscordReview(messages), true);
   byId('review-title').scrollIntoView({ block: 'nearest' });
 });
@@ -473,7 +542,7 @@ function setBusy(value) {
   byId('account-button').disabled = value;
   byId('resume').hidden = value || !draft.pending;
   byId('discard').hidden = value || !draft.pending;
-  byId('copy').disabled = value || !reviewUids().length || copying;
+  syncCopyButtons();
 }
 
 function signaledLimit(run) {
@@ -651,9 +720,11 @@ function copyComplete(count) {
   draft.complete = true;
   if (byId('copy-dialog').open) byId('copy-dialog').close();
   renderReview();
-  notice('review-feedback', draft.platform === 'discord' || regionFilter
+  const message = draft.platform === 'discord' || regionFilter
     ? '已复制' + (regionLabel() || '全部服务器') + '的 ' + count + ' 个 UID。'
-    : '审核已完成，已复制 ' + count + ' 个 UID。', 'success');
+    : '审核已完成，已复制 ' + count + ' 个 UID。';
+  notice('review-feedback', message, 'success');
+  byId('footer-feedback').textContent = message;
   saveDraft();
 }
 
@@ -663,7 +734,7 @@ async function copyReview() {
   if (!uids.length) return;
   const text = uids.join('\n');
   copying = true;
-  byId('copy').disabled = true;
+  syncCopyButtons(uids.length);
   byId('rows').inert = true;
   try {
     if (desktop) await desktop.copy(text);
@@ -677,15 +748,20 @@ async function copyReview() {
   } finally {
     copying = false;
     byId('rows').inert = false;
-    byId('copy').disabled = busy || !reviewUids().length;
+    syncCopyButtons();
   }
 }
 
 byId('copy').addEventListener('click', copyReview);
+byId('copy-bottom').addEventListener('click', copyReview);
 byId('retry-copy').addEventListener('click', copyReview);
 byId('confirm-manual').addEventListener('click', () => copyComplete(reviewUids().length));
 
-const migrated = draft.groups.map(migrateReviewUids).some(Boolean);
+const migrated = draft.groups.length > 0 && draft.uidRulesVersion !== 2;
+if (migrated) {
+  for (const group of draft.groups) migrateReviewUids(group, draft.platform);
+  draft.uidRulesVersion = 2;
+}
 const regionsAssigned = draft.groups.map(assignMissingRegion).some(Boolean);
 if (migrated) draft.complete = false;
 if (migrated || regionsAssigned) saveDraft();

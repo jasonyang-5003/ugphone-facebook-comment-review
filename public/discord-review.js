@@ -1,4 +1,4 @@
-import { extractUids } from './comments.js';
+import { groupReplies } from './comments.js';
 
 export const regions = { US: '美国', DE: '德国', HK: '香港', SG: '新加坡' };
 
@@ -28,38 +28,19 @@ export function detectRegions(text) {
 }
 
 export function prepareDiscordReview(messages) {
-  const rows = messages.map(message => {
-    const text = [message.postTitle, message.text].filter(Boolean).join('\n');
-    const candidates = extractUids(participationText(text));
-    const regionCandidates = detectRegions(text);
-    return {
-      ...message, candidates, regionCandidates,
-      uid: candidates.length === 1 ? candidates[0] : '',
-      region: regionCandidates.length === 1 ? regionCandidates[0] : '',
-      rejected: false,
-    };
-  }).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp) ||
+  const ordered = [...messages].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp) ||
     b.id.length - a.id.length || b.id.localeCompare(a.id));
-  return rows.map(row => {
-    return {
-      id: row.id,
-      uids: row.uid ? [row.uid] : [],
-      region: row.region,
-      rejected: false,
-      entries: [{ text: row.text, postTitle: row.postTitle, timestamp: row.timestamp, photos: row.photos || [],
-        missingImages: row.missingImages, url: row.url, reply: Boolean(row.reply) }],
-    };
-  });
-}
-
-export function duplicateDiscordRows(groups) {
-  const seen = new Set();
-  const duplicates = new Set();
+  const groups = groupReplies(ordered.map(message => ({
+    ...message,
+    aliases: [],
+    parentIds: message.parentId ? [message.parentId] : [],
+    nested: Boolean(message.reply),
+    photos: message.photos || [],
+    uidText: participationText([message.postTitle, message.text].filter(Boolean).join('\n')),
+  })));
   for (const group of groups) {
-    const [uid] = group.uids;
-    if (!uid) continue;
-    if (seen.has(uid)) duplicates.add(group.id);
-    seen.add(uid);
+    const regions = detectRegions(group.entries.map(entry => [entry.postTitle, entry.text].filter(Boolean).join('\n')).join('\n'));
+    group.region = regions.length === 1 ? regions[0] : '';
   }
-  return duplicates;
+  return groups;
 }

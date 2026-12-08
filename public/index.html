@@ -47,7 +47,7 @@
     </section>
     <section class="card review" aria-labelledby="review-title">
       <div class="review-head">
-        <div class="card-title"><span class="tile tile-mint" aria-hidden="true"><span class="icon i-checklist"></span></span><div><h2 id="review-title">评论审核 <span id="demo-badge" class="badge" hidden>示例数据</span></h2><p id="review-description">检查评论和截图，再复制当前队列的 UID。</p></div></div>
+        <div class="card-title"><span class="tile tile-mint" aria-hidden="true"><span class="icon i-checklist"></span></span><div><h2 id="review-title" tabindex="-1">评论审核 <span id="demo-badge" class="badge" hidden>示例数据</span></h2><p id="review-description">检查评论和截图，再复制当前队列的 UID。</p></div></div>
         <button id="copy" type="button" class="button primary" disabled><span class="icon i-copy" aria-hidden="true"></span><span id="copy-label">确认审核完成并复制</span></button>
       </div>
       <div class="review-tabs" aria-label="审核队列">
@@ -57,10 +57,33 @@
       </div>
       <div id="review-feedback" class="feedback inline-feedback" role="status" hidden></div>
       <div id="region-filters" class="region-filters" aria-label="兑换码服务器" hidden></div>
+      <div id="review-options" class="review-options" hidden>
+        <button id="exclude-no-image" type="button" class="button">一键排除未上传图片的评论</button>
+        <label for="page-size">每页显示
+          <select id="page-size">
+            <option value="20">20 条</option>
+            <option value="50">50 条</option>
+            <option value="100">100 条</option>
+            <option value="150">150 条</option>
+            <option value="200">200 条</option>
+            <option value="all">全部</option>
+          </select>
+        </label>
+      </div>
       <div class="table-head" aria-hidden="true"><span>UgPhone UID</span><span>评论内容与截图</span><span>审核</span></div>
       <div id="rows"></div>
-      <div id="pagination" class="pagination" hidden>
-        <button id="previous" type="button" class="button">上一页</button><span id="page-number"></span><button id="next" type="button" class="button">下一页</button>
+      <nav id="pagination" class="pagination" aria-label="评论审核分页" hidden>
+        <button id="previous" type="button" class="button">上一页</button>
+        <span id="page-links" class="page-links"></span>
+        <button id="next" type="button" class="button">下一页</button>
+        <form id="jump-page" class="page-jump">
+          <input id="jump-page-number" type="number" min="1" step="1" required aria-label="页码">
+          <button type="submit" class="button">跳转</button>
+        </form>
+      </nav>
+      <div id="review-footer" class="review-footer" hidden>
+        <span id="footer-feedback" role="status"></span>
+        <button id="copy-bottom" type="button" class="button primary" disabled><span class="icon i-copy" aria-hidden="true"></span>复制 UID</button>
       </div>
     </section>
   </main>

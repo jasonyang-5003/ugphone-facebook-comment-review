@@ -77,6 +77,8 @@ function normalize(message, extra = {}) {
   return {
     id: message.id,
     timestamp: message.timestamp,
+    authorId: message.author?.id,
+    parentId: message.message_reference?.message_id || extra.parentId,
     text: message.content || '',
     postTitle: extra.postTitle || '',
     photos: attachmentPhotos(message),
@@ -115,6 +117,7 @@ export async function collectDiscord(token, input, start, end) {
       messages.push(normalize(message, {
         guildId: target.guildId,
         postTitle: thread && message.id === source.id ? source.name : '',
+        parentId: thread && message.id !== source.id ? source.id : undefined,
         reply: thread && message.id !== source.id,
       }));
     }
