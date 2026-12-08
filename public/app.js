@@ -299,8 +299,7 @@ function matchesRegion(group) {
 }
 
 function reviewUids(groups = mergeReviewGroups(draft.groups)) {
-  const discordAll = draft.platform === 'discord' && !regionFilter;
-  return copyableUids(groups.filter(group => matchesRegion(group) && (!discordAll || group.region)));
+  return copyableUids(groups.filter(matchesRegion));
 }
 
 function isRejected(group) {
@@ -378,7 +377,7 @@ function renderReview() {
   byId('current-count').textContent = currentCount;
   byId('rejected-count').textContent = rejectedCount;
   byId('copy-count').textContent = copyCount + ' 个 UID 可复制';
-  byId('copy-label').textContent = discordMode || regionFilter ? '复制' + (regionLabel() || '全部') + ' UID' :
+  byId('copy-label').textContent = regionFilter ? '复制' + regionLabel() + ' UID' :
     draft.complete ? '重新复制 UID' : '确认审核完成并复制';
   syncCopyButtons(copyCount);
   byId('demo-badge').hidden = !draft.isDemo;
@@ -720,8 +719,8 @@ function copyComplete(count) {
   draft.complete = true;
   if (byId('copy-dialog').open) byId('copy-dialog').close();
   renderReview();
-  const message = draft.platform === 'discord' || regionFilter
-    ? '已复制' + (regionLabel() || '全部服务器') + '的 ' + count + ' 个 UID。'
+  const message = regionFilter
+    ? '已复制' + regionLabel() + '的 ' + count + ' 个 UID。'
     : '审核已完成，已复制 ' + count + ' 个 UID。';
   notice('review-feedback', message, 'success');
   byId('footer-feedback').textContent = message;
